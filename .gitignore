@@ -1,6 +1,8 @@
 # CMake / MSVC build output
 build/
 out/
+obj/
+bin/
 *.obj
 *.pdb
 *.ilk

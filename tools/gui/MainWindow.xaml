@@ -1,0 +1,48 @@
+<Window
+    x:Class="LEFreecamGUI.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Padding="20" RowSpacing="10" ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="110"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.Column="0" Text="Game exe" VerticalAlignment="Center"/>
+        <Grid Grid.Row="0" Grid.Column="1" ColumnSpacing="6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="GameExeBox" Grid.Column="0"/>
+            <Button x:Name="BrowseGameButton" Grid.Column="1" Content="..." Click="OnBrowseGame"
+                    ToolTipService.ToolTip="Pick loneecho.exe"/>
+        </Grid>
+
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="VR runtime" VerticalAlignment="Center"/>
+        <ComboBox x:Name="RuntimeBox" Grid.Row="1" Grid.Column="1" MinWidth="320" HorizontalAlignment="Left"/>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Text="Mod DLL" VerticalAlignment="Center"/>
+        <TextBox x:Name="DllBox" Grid.Row="2" Grid.Column="1"/>
+
+        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="LaunchButton" Content="Launch + Inject"
+                    Style="{StaticResource AccentButtonStyle}" Click="OnLaunchClick"/>
+            <Button x:Name="InjectButton" Content="Inject into running game" Click="OnInjectClick"/>
+        </StackPanel>
+
+        <TextBlock x:Name="StatusText" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Text="Ready"/>
+
+        <TextBox x:Name="LogBox" Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2"
+                 IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="Consolas" MinHeight="300"/>
+    </Grid>
+</Window>

@@ -113,13 +113,14 @@ and this mod does not touch it.
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
+dotnet build tools/gui/LEFreecamGUI.csproj -c Release -p:Platform=x64 -o build/bin/Release
 ```
 
 Artefacts land in `build/bin/Release`:
 
 ```
 LEFreecam.dll              the mod
-LEFreecamGUI.exe           one-window launcher + injector (Win32)
+LEFreecamGUI.exe           one-window launcher + injector (WinUI 3)
 LEFreecamInject.exe        CLI injector
 LEFreecamSelftest.exe      detour engine test
 LEFreecamRealRuntime.exe   detour test against the installed Oculus runtime
@@ -127,7 +128,11 @@ FakeGame.exe               end-to-end test against a stand-in runtime
 LibOVRRT64_1.dll           test-only stand-in -- never ship this
 ```
 
-`/W4 /permissive-` clean.
+`/W4 /permissive-` clean for the DLL and native tools. The GUI is a .NET 10 WinUI 3
+project (`tools/gui/`) targeting `net10.0-windows10.0.19041.0` with Windows App SDK 2.7.
+The release build is framework-dependent: it needs the **Windows App Runtime 2.7**
+installed (it ships with the Windows App SDK installer / winget
+`Microsoft.WindowsAppRuntime.2.7`).
 
 ---
 
@@ -139,7 +144,8 @@ runtime in the dropdown -- **Virtual Desktop (streamer)** or **Direct (Meta / Oc
 default)**. The launcher waits for the engine log to confirm the OVR session came up,
 then injects `LEFreecam.dll` from the same folder. If the game is already running,
 press **Inject into running game** instead. Status and a running log sit in the same
-window.
+window. The GUI is built with WinUI 3 (Windows App SDK 2.7) — the native Windows desktop
+toolkit, not raw Win32 controls.
 
 Or the scripted path:
 
