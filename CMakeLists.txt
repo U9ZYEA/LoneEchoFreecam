@@ -65,6 +65,29 @@ set_target_properties(LEFreecamInject PROPERTIES
     OUTPUT_NAME "LEFreecamInject"
 )
 
+# Plain Win32 front end: launch + inject, or inject into a game already running.
+add_executable(LEFreecamGUI WIN32 tools/gui/main.cpp)
+
+target_compile_definitions(LEFreecamGUI PRIVATE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+    UNICODE
+    _UNICODE
+)
+
+target_compile_options(LEFreecamGUI PRIVATE
+    /W4
+    /permissive-
+    /EHsc
+    $<$<CONFIG:Release>:/O2>
+)
+
+target_link_libraries(LEFreecamGUI PRIVATE user32 gdi32 shell32)
+
+set_target_properties(LEFreecamGUI PROPERTIES
+    OUTPUT_NAME "LEFreecamGUI"
+)
+
 add_executable(LEFreecamSelftest tests/selftest.cpp src/hook.cpp src/log.cpp)
 
 target_include_directories(LEFreecamSelftest PRIVATE src)
@@ -161,7 +184,7 @@ target_compile_options(LEEarlyLaunch PRIVATE /W4 /permissive- /EHsc $<$<CONFIG:R
 
 # Drop both artefacts side by side so the injector finds the DLL with a
 # relative path.
-set_target_properties(LEFreecam LEFreecamInject LEFreecamSelftest FakeOvr FakeGame LEFreecamRealRuntime LEEarlyLaunch LEUnwind PROPERTIES
+set_target_properties(LEFreecam LEFreecamInject LEFreecamGUI LEFreecamSelftest FakeOvr FakeGame LEFreecamRealRuntime LEEarlyLaunch LEUnwind PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )

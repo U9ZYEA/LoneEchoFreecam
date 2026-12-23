@@ -3,6 +3,9 @@
 WASD freecam for **Lone Echo** (Ready at Dawn, 2017). Live speed control, hand/body
 follow, and a teleport hammer for crossing area gates.
 
+Download the latest prebuilt binaries from [Releases](../../releases/latest), unzip, and run
+`LEFreecamGUI.exe`.
+
 ---
 
 ## Why this is not an Unreal mod
@@ -116,7 +119,8 @@ Artefacts land in `build/bin/Release`:
 
 ```
 LEFreecam.dll              the mod
-LEFreecamInject.exe        injector
+LEFreecamGUI.exe           one-window launcher + injector (Win32)
+LEFreecamInject.exe        CLI injector
 LEFreecamSelftest.exe      detour engine test
 LEFreecamRealRuntime.exe   detour test against the installed Oculus runtime
 FakeGame.exe               end-to-end test against a stand-in runtime
@@ -128,6 +132,14 @@ LibOVRRT64_1.dll           test-only stand-in -- never ship this
 ---
 
 ## Run it
+
+Double-click `LEFreecamGUI.exe` and press **Launch + Inject**. It starts Lone Echo
+through Virtual Desktop when installed, waits for the engine log to confirm the OVR
+session came up, then injects `LEFreecam.dll` from the same folder. If the game is
+already running, press **Inject into running game** instead. Status and a running log
+sit in the same window.
+
+Or the scripted path:
 
 ```powershell
 .\launch.bat
