@@ -133,11 +133,13 @@ LibOVRRT64_1.dll           test-only stand-in -- never ship this
 
 ## Run it
 
-Double-click `LEFreecamGUI.exe` and press **Launch + Inject**. It starts Lone Echo
-through Virtual Desktop when installed, waits for the engine log to confirm the OVR
-session came up, then injects `LEFreecam.dll` from the same folder. If the game is
-already running, press **Inject into running game** instead. Status and a running log
-sit in the same window.
+Double-click `LEFreecamGUI.exe` and press **Launch + Inject**. Pick `loneecho.exe`
+with the **...** browse button if it is not at the default path, and choose the VR
+runtime in the dropdown -- **Virtual Desktop (streamer)** or **Direct (Meta / Oculus
+default)**. The launcher waits for the engine log to confirm the OVR session came up,
+then injects `LEFreecam.dll` from the same folder. If the game is already running,
+press **Inject into running game** instead. Status and a running log sit in the same
+window.
 
 Or the scripted path:
 

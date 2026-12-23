@@ -82,7 +82,7 @@ target_compile_options(LEFreecamGUI PRIVATE
     $<$<CONFIG:Release>:/O2>
 )
 
-target_link_libraries(LEFreecamGUI PRIVATE user32 gdi32 shell32)
+target_link_libraries(LEFreecamGUI PRIVATE user32 gdi32 shell32 comdlg32)
 
 set_target_properties(LEFreecamGUI PROPERTIES
     OUTPUT_NAME "LEFreecamGUI"

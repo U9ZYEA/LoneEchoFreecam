@@ -5,6 +5,7 @@
 // the engine log to confirm the OVR session came up, then inject LEFreecam.dll.
 
 #include <windows.h>
+#include <commdlg.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
 
@@ -21,6 +22,18 @@ constexpr int kBtnLaunch = 103;
 constexpr int kBtnInject = 104;
 constexpr int kStatus = 105;
 constexpr int kLogEdit = 106;
+constexpr int kBtnBrowseGame = 107;
+constexpr int kComboRuntime = 108;
+
+// Virtual Desktop's streamer is the one runtime launcher that takes the game exe
+// as an argument and hands it a headset over its own Oculus runtime.
+constexpr const wchar_t* kVdStreamer =
+    L"C:\\Program Files\\Virtual Desktop Streamer\\VirtualDesktop.Streamer.exe";
+
+enum Runtime : int {
+    kRuntimeVirtualDesktop = 0,
+    kRuntimeDirect = 1,
+};
 
 constexpr UINT kMsgLog = WM_APP + 1;
 constexpr UINT kMsgStatus = WM_APP + 2;
@@ -261,6 +274,7 @@ struct Job {
     std::wstring gameExe;
     std::wstring dll;
     bool launch;
+    int runtime;
 };
 
 void postLog(HWND hwnd, const std::wstring& line)
@@ -279,18 +293,24 @@ void postStatus(HWND hwnd, const std::wstring& line)
     }
 }
 
-bool startGame(const std::wstring& gameExe, std::wstring& detail)
+bool startGame(const std::wstring& gameExe, int runtime, std::wstring& detail)
 {
     const std::wstring gameDir = directoryOf(gameExe);
-    const wchar_t* vdStreamer = L"C:\\Program Files\\Virtual Desktop Streamer\\VirtualDesktop.Streamer.exe";
-    if (fileExists(vdStreamer)) {
-        const std::wstring params = L"\"" + gameExe + L"\"";
-        const HINSTANCE result = ShellExecuteW(nullptr, L"open", vdStreamer, params.c_str(),
-                                               gameDir.c_str(), SW_SHOWNORMAL);
-        if (reinterpret_cast<INT_PTR>(result) > 32) {
-            detail = L"launched through Virtual Desktop";
-            return true;
+
+    if (runtime == kRuntimeVirtualDesktop) {
+        if (!fileExists(kVdStreamer)) {
+            detail = std::wstring(L"Virtual Desktop Streamer not found at ") + kVdStreamer;
+            return false;
         }
+        const std::wstring params = L"\"" + gameExe + L"\"";
+        const HINSTANCE result = ShellExecuteW(nullptr, L"open", kVdStreamer, params.c_str(),
+                                               gameDir.c_str(), SW_SHOWNORMAL);
+        if (reinterpret_cast<INT_PTR>(result) <= 32) {
+            detail = L"could not start Virtual Desktop Streamer";
+            return false;
+        }
+        detail = L"launched through Virtual Desktop";
+        return true;
     }
 
     std::wstring command = L"\"" + gameExe + L"\"";
@@ -315,6 +335,7 @@ DWORD WINAPI workerProc(LPVOID param)
     const std::wstring gameExe = job->gameExe;
     const std::wstring dll = job->dll;
     const bool launch = job->launch;
+    const int runtime = job->runtime;
     delete job;
 
     const std::wstring exeName = L"loneecho.exe";
@@ -329,7 +350,7 @@ DWORD WINAPI workerProc(LPVOID param)
             baseline = listLogs(logDir);
             postStatus(hwnd, L"Launching Lone Echo...");
             std::wstring detail;
-            if (!startGame(gameExe, detail)) {
+            if (!startGame(gameExe, runtime, detail)) {
                 postLog(hwnd, detail);
                 postStatus(hwnd, L"Launch failed");
                 PostMessageW(hwnd, kMsgDone, 0, 0);
@@ -450,6 +471,33 @@ void setBusy(bool busy)
     EnableWindow(g_btnInject, busy ? FALSE : TRUE);
 }
 
+int defaultRuntime()
+{
+    return fileExists(kVdStreamer) ? kRuntimeVirtualDesktop : kRuntimeDirect;
+}
+
+void browseForGame(HWND hwnd)
+{
+    wchar_t file[MAX_PATH * 4] = {};
+    const std::wstring current = trim(getText(GetDlgItem(hwnd, kEditGame)));
+    if (!current.empty()) {
+        wcsncpy_s(file, current.c_str(), _TRUNCATE);
+    }
+
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFilter = L"Executable (*.exe)\0*.exe\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = static_cast<DWORD>(std::size(file));
+    ofn.lpstrTitle = L"Pick loneecho.exe";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetOpenFileNameW(&ofn) != FALSE) {
+        SetDlgItemTextW(hwnd, kEditGame, file);
+    }
+}
+
 void startJob(HWND hwnd, bool launch)
 {
     const std::wstring gameExe = trim(getText(GetDlgItem(hwnd, kEditGame)));
@@ -466,8 +514,13 @@ void startJob(HWND hwnd, bool launch)
         return;
     }
 
+    const LRESULT selection = SendMessageW(GetDlgItem(hwnd, kComboRuntime), CB_GETCURSEL, 0, 0);
+    const int runtime = (selection == kRuntimeVirtualDesktop || selection == kRuntimeDirect)
+                            ? static_cast<int>(selection)
+                            : defaultRuntime();
+
     setBusy(true);
-    auto* job = new Job{hwnd, gameExe, dll, launch};
+    auto* job = new Job{hwnd, gameExe, dll, launch, runtime};
     HANDLE thread = CreateThread(nullptr, 0, &workerProc, job, 0, nullptr);
     if (thread == nullptr) {
         delete job;
@@ -503,16 +556,27 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
         };
 
         add(L"STATIC", L"Game exe:", SS_LEFT, 0, 12, 15, 72, 20, 0);
-        add(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 0, 88, 12, 520, 24, kEditGame);
-        add(L"STATIC", L"Mod DLL:", SS_LEFT, 0, 12, 46, 72, 20, 0);
-        add(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 0, 88, 43, 520, 24, kEditDll);
-        g_btnLaunch = add(L"BUTTON", L"Launch + Inject", BS_PUSHBUTTON | WS_TABSTOP, 0, 12, 80, 180,
+        add(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 0, 88, 12, 480, 24, kEditGame);
+        add(L"BUTTON", L"...", BS_PUSHBUTTON | WS_TABSTOP, 0, 574, 12, 34, 24, kBtnBrowseGame);
+        add(L"STATIC", L"VR runtime:", SS_LEFT, 0, 12, 46, 72, 20, 0);
+        add(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 0, 88, 43, 520, 120,
+            kComboRuntime);
+        add(L"STATIC", L"Mod DLL:", SS_LEFT, 0, 12, 77, 72, 20, 0);
+        add(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 0, 88, 74, 520, 24, kEditDll);
+        g_btnLaunch = add(L"BUTTON", L"Launch + Inject", BS_PUSHBUTTON | WS_TABSTOP, 0, 12, 110, 180,
                           34, kBtnLaunch);
         g_btnInject = add(L"BUTTON", L"Inject into running game", BS_PUSHBUTTON | WS_TABSTOP, 0,
-                          204, 80, 200, 34, kBtnInject);
-        g_status = add(L"STATIC", L"Ready", SS_LEFT, 0, 12, 126, 596, 20, kStatus);
+                          204, 110, 200, 34, kBtnInject);
+        g_status = add(L"STATIC", L"Ready", SS_LEFT, 0, 12, 156, 596, 20, kStatus);
         g_log = add(L"EDIT", L"", WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
-                    WS_EX_CLIENTEDGE, 12, 152, 596, 264, kLogEdit);
+                    WS_EX_CLIENTEDGE, 12, 182, 596, 264, kLogEdit);
+
+        HWND runtimeBox = GetDlgItem(hwnd, kComboRuntime);
+        SendMessageW(runtimeBox, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Virtual Desktop (streamer)"));
+        SendMessageW(runtimeBox, CB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(L"Direct (Meta / Oculus default)"));
+        SendMessageW(runtimeBox, CB_SETCURSEL, static_cast<WPARAM>(defaultRuntime()), 0);
 
         const std::wstring dir = moduleDirectory();
         const std::wstring dll = dir + L"\\LEFreecam.dll";
@@ -531,6 +595,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
             startJob(hwnd, true);
         } else if (id == kBtnInject && HIWORD(wparam) == BN_CLICKED) {
             startJob(hwnd, false);
+        } else if (id == kBtnBrowseGame && HIWORD(wparam) == BN_CLICKED) {
+            browseForGame(hwnd);
         }
         return 0;
     }
@@ -598,7 +664,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
         return 1;
     }
 
-    RECT rect{0, 0, 620, 428};
+    RECT rect{0, 0, 620, 458};
     AdjustWindowRectEx(&rect, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE, 0);
 
     HWND window = CreateWindowExW(
