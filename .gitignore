@@ -1,0 +1,20 @@
+# CMake / MSVC build output
+build/
+out/
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.exp
+*.lib
+*.exe
+*.dll
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Runtime artifacts
+*.log
+*.dmp
