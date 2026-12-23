@@ -119,9 +119,12 @@ dotnet build tools/gui/LEFreecamGUI.csproj -c Release -p:Platform=x64 -o build/b
 Artefacts land in `build/bin/Release`:
 
 ```
-LEFreecam.dll              the mod
+LEFreecam.dll              the mod (real Oculus runtime / VR path)
 LEFreecamGUI.exe           one-window launcher + injector (WinUI 3)
 LEFreecamInject.exe        CLI injector
+LENullOvr.dll              no-headset Oculus runtime with the freecam built in
+LEOvrRedirect.dll          early runtime-load redirect to LENullOvr.dll
+LEEarlyLaunch.exe          suspended-start launcher for the null HMD path
 LEFreecamSelftest.exe      detour engine test
 LEFreecamRealRuntime.exe   detour test against the installed Oculus runtime
 FakeGame.exe               end-to-end test against a stand-in runtime
@@ -139,11 +142,23 @@ installed (it ships with the Windows App SDK installer / winget
 ## Run it
 
 Double-click `LEFreecamGUI.exe` and press **Launch + Inject**. Pick `loneecho.exe`
-with the **...** browse button if it is not at the default path, and choose the VR
-runtime in the dropdown -- **Virtual Desktop (streamer)** or **Direct (Meta / Oculus
-default)**. The launcher waits for the engine log to confirm the OVR session came up,
-then injects `LEFreecam.dll` from the same folder. If the game is already running,
-press **Inject into running game** instead. Status and a running log sit in the same
+with the **...** browse button if it is not at the default path.
+
+**No headset needed.** The default **Runtime** is `No headset (null HMD mirror)`.
+`LEEarlyLaunch.exe` starts the game suspended, `LEOvrRedirect.dll` swaps the Oculus
+runtime load for `LENullOvr.dll` -- a full Oculus runtime that reports a headset, hands
+out swap chains on the game's own D3D11 device, and blits the left eye into a desktop
+window titled **Lone Echo - null HMD**. The freecam is built into `LENullOvr.dll`
+(same input, same `freecam.ini`, same Insert toggle), so nothing else gets injected.
+The game runs flat on the monitor with no VR hardware, no Meta client, no Virtual
+Desktop. Close the game before pressing Launch -- the redirect has to be in place
+before the engine's first instruction.
+
+The other two runtimes are for real VR: **Virtual Desktop (streamer)** launches the
+game through `VirtualDesktop.Streamer.exe`, **Direct (Meta / Oculus default)** starts it
+on its own, and the launcher waits for the engine log to confirm the OVR session came
+up, then injects `LEFreecam.dll`. If the game is already running in one of those
+modes, press **Inject into running game**. Status and a running log sit in the same
 window. The GUI is built with WinUI 3 (Windows App SDK 2.7) — the native Windows desktop
 toolkit, not raw Win32 controls.
 

@@ -17,6 +17,17 @@ public sealed partial class MainWindow : Window
     private const string DefaultGameExe =
         @"C:\Games\Lone Echo\bin\win7\loneecho.exe";
 
+    // Runtime dropdown. No headset is first and the default: LENullOvr.dll is a full
+    // Oculus runtime with the freecam built in, LEOvrRedirect.dll swaps it in before the
+    // engine's first instruction, LEEarlyLaunch.exe owns the suspended start.
+    private const int kRuntimeNullHmd = 0;
+    private const int kRuntimeVirtualDesktop = 1;
+    private const int kRuntimeDirect = 2;
+
+    private const string EarlyLaunchExe = "LEEarlyLaunch.exe";
+    private const string RedirectDll = "LEOvrRedirect.dll";
+    private const string NullOvrDll = "LENullOvr.dll";
+
     private static readonly string[] FailTerms =
     {
         "Failed to initialize OVR library",
@@ -38,9 +49,10 @@ public sealed partial class MainWindow : Window
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd));
         appWindow.Resize(new SizeInt32(720, 620));
 
+        RuntimeBox.Items.Add("No headset (null HMD mirror)");
         RuntimeBox.Items.Add("Virtual Desktop (streamer)");
         RuntimeBox.Items.Add("Direct (Meta / Oculus default)");
-        RuntimeBox.SelectedIndex = File.Exists(VdStreamer) ? 0 : 1;
+        RuntimeBox.SelectedIndex = kRuntimeNullHmd;
 
         GameExeBox.Text = File.Exists(DefaultGameExe) ? DefaultGameExe : "";
         DllBox.Text = Path.Combine(AppContext.BaseDirectory, "LEFreecam.dll");
@@ -89,23 +101,33 @@ public sealed partial class MainWindow : Window
         var gameExe = GameExeBox.Text.Trim().Trim('"');
         var dll = DllBox.Text.Trim().Trim('"');
 
+        var selection = RuntimeBox.SelectedIndex;
+        var runtime = selection is kRuntimeNullHmd or kRuntimeVirtualDesktop or kRuntimeDirect
+            ? selection
+            : kRuntimeNullHmd;
+
         if (!File.Exists(gameExe))
         {
             AppendLog("game exe not found: " + gameExe);
             StatusText.Text = "Game exe not found";
             return;
         }
-        if (!File.Exists(dll))
+        if (runtime == kRuntimeNullHmd)
+        {
+            if (!launch)
+            {
+                AppendLog("no-headset mode needs Launch + Inject: the freecam is inside "
+                          + NullOvrDll + ", so the game must start through the redirect");
+                StatusText.Text = "Press Launch + Inject";
+                return;
+            }
+        }
+        else if (!File.Exists(dll))
         {
             AppendLog("mod DLL not found: " + dll);
             StatusText.Text = "Mod DLL not found";
             return;
         }
-
-        var selection = RuntimeBox.SelectedIndex;
-        var runtime = selection is 0 or 1
-            ? selection
-            : (File.Exists(VdStreamer) ? 0 : 1);
 
         SetBusy(true);
         try
@@ -124,6 +146,7 @@ public sealed partial class MainWindow : Window
         LaunchButton.IsEnabled = !busy;
         InjectButton.IsEnabled = !busy;
         BrowseGameButton.IsEnabled = !busy;
+        RuntimeBox.IsEnabled = !busy;
     }
 
     private void AppendLog(string line)
@@ -141,6 +164,12 @@ public sealed partial class MainWindow : Window
     private void Worker(string gameExe, string dll, bool launch, int runtime)
     {
         const string exeName = "loneecho";
+
+        if (runtime == kRuntimeNullHmd)
+        {
+            WorkerNullHmd(gameExe);
+            return;
+        }
 
         if (launch)
         {
@@ -247,6 +276,141 @@ public sealed partial class MainWindow : Window
         PostStatus("Injected -- Insert toggles the freecam");
     }
 
+    // Starts the game suspended, injects the runtime redirect before the engine's first
+    // instruction, and lets LENullOvr.dll -- a full Oculus runtime with the freecam
+    // inside it -- stand in for a headset. The null runtime mirrors the left eye to a
+    // desktop window, so the game runs flat on the monitor with no VR hardware at all.
+    private void WorkerNullHmd(string gameExe)
+    {
+        const string exeName = "loneecho";
+        var toolDir = AppContext.BaseDirectory;
+        var early = Path.Combine(toolDir, EarlyLaunchExe);
+        var redirect = Path.Combine(toolDir, RedirectDll);
+        var nullOvr = Path.Combine(toolDir, NullOvrDll);
+
+        var missing = new List<string>();
+        foreach (var (label, path) in new[]
+                 {
+                     (EarlyLaunchExe, early),
+                     (RedirectDll, redirect),
+                     (NullOvrDll, nullOvr),
+                 })
+        {
+            if (!File.Exists(path))
+            {
+                missing.Add(label);
+                PostLog($"missing next to LEFreecamGUI.exe: {label}");
+            }
+        }
+        if (missing.Count > 0)
+        {
+            PostStatus("Null HMD files missing");
+            return;
+        }
+
+        var running = FindProcess(exeName);
+        if (running != 0)
+        {
+            PostLog($"Lone Echo already running (pid {running}) -- close it first; the "
+                    + "redirect has to be in place before the engine starts");
+            PostStatus("Game already running");
+            return;
+        }
+
+        var logDir = Path.Combine(GameRootOf(gameExe), "_local", "r14logs");
+        var baseline = ListLogs(logDir);
+
+        PostStatus("Launching headless (null HMD)...");
+        if (!StartEarlyLaunch(early, redirect, gameExe, toolDir, out var detail))
+        {
+            PostLog(detail);
+            PostStatus("Launch failed");
+            return;
+        }
+        PostLog(detail);
+
+        var proc = 0;
+        var spawn = Stopwatch.StartNew();
+        while (proc == 0 && spawn.Elapsed.TotalSeconds < 90)
+        {
+            Thread.Sleep(500);
+            proc = FindProcess(exeName);
+        }
+        if (proc == 0)
+        {
+            PostLog("loneecho.exe never appeared");
+            PostStatus("Game did not start");
+            return;
+        }
+        PostLog($"Lone Echo running (pid {proc})");
+
+        PostStatus("Waiting for OVR session...");
+        var live = false;
+        var failed = false;
+        var verdict = Stopwatch.StartNew();
+        while (verdict.Elapsed.TotalSeconds < 60)
+        {
+            var logFile = NewestNewLog(logDir, baseline);
+            if (logFile != null)
+            {
+                var text = ReadText(logFile);
+                if (text.Contains("Successfully initialized OVR session"))
+                {
+                    live = true;
+                    break;
+                }
+                if (FailTerms.Any(t => text.Contains(t)))
+                {
+                    failed = true;
+                    break;
+                }
+            }
+            Thread.Sleep(400);
+        }
+
+        if (!live)
+        {
+            PostLog(failed
+                ? "engine log: the null runtime did not come up"
+                : "engine log: no OVR session verdict within 60 s");
+            PostStatus("OVR session not live");
+            return;
+        }
+        PostLog("OVR session live (null HMD -- freecam is built into LENullOvr.dll)");
+        PostLog("desktop mirror window: Lone Echo - null HMD");
+
+        Thread.Sleep(1200);
+        var modLog = Path.Combine(toolDir, "LENullOvr.log");
+        PostLog(File.Exists(modLog)
+            ? "LENullOvr.log written beside LENullOvr.dll"
+            : "session live, but no LENullOvr.log yet (give it a second)");
+
+        PostStatus("Headless freecam live -- Insert toggles the freecam");
+    }
+
+    private static bool StartEarlyLaunch(string earlyLaunch, string redirect, string gameExe,
+                                         string toolDir, out string detail)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = earlyLaunch,
+                Arguments = $"\"{redirect}\" \"{gameExe}\"",
+                WorkingDirectory = toolDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            detail = "null HMD launcher failed: " + ex.Message;
+            return false;
+        }
+        detail = $"null HMD launcher started ({EarlyLaunchExe} -> {RedirectDll} -> {NullOvrDll})";
+        return true;
+    }
+
     private static string GameRootOf(string exePath)
     {
         // <root>\bin\win7\loneecho.exe -> <root>
@@ -261,7 +425,7 @@ public sealed partial class MainWindow : Window
         var gameDir = Path.GetDirectoryName(gameExe) ?? "";
         try
         {
-            if (runtime == 0)
+            if (runtime == kRuntimeVirtualDesktop)
             {
                 if (!File.Exists(VdStreamer))
                 {

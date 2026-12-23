@@ -27,7 +27,7 @@
                     ToolTipService.ToolTip="Pick loneecho.exe"/>
         </Grid>
 
-        <TextBlock Grid.Row="1" Grid.Column="0" Text="VR runtime" VerticalAlignment="Center"/>
+        <TextBlock Grid.Row="1" Grid.Column="0" Text="Runtime" VerticalAlignment="Center"/>
         <ComboBox x:Name="RuntimeBox" Grid.Row="1" Grid.Column="1" MinWidth="320" HorizontalAlignment="Left"/>
 
         <TextBlock Grid.Row="2" Grid.Column="0" Text="Mod DLL" VerticalAlignment="Center"/>
